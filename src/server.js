@@ -17,6 +17,7 @@ import { deleteUserData, gifts as givingGifts, ensureAdminPeople, syncBirthday }
 import { registerGivingRoutes } from './givingRoutes.js';
 import { registerWishlistRoutes } from './wishlistRoutes.js';
 import { wishlists, wishItems, overrides } from './wishlist.js';
+import { archiveDate, startAutoArchive } from './autoArchive.js';
 import { startReminders, parseReminderDays, remindUser } from './reminders.js';
 import { userChannels } from './notify.js';
 import { notify, notifyStatus, saveNotifySettings } from './notify.js';
@@ -708,6 +709,7 @@ route('POST', '/reset/:token', async (ctx) => {
 const checkbox = (v) => (v === undefined ? undefined : [].concat(v).includes('1'));
 
 function validateList(ctx, body) {
+  const archive = archiveDate(body.archive_on);
   const form = {
     title: clean(body.title, 120),
     description: cleanMultiline(body.description, 2000),
@@ -717,8 +719,11 @@ function validateList(ctx, body) {
     ask_buyer: checkbox(body.ask_buyer),
     allow_on_behalf: checkbox(body.allow_on_behalf),
     show_taken: body.show_taken === undefined ? undefined : showTakenLevel(body.show_taken),
+    archive_on: archive.date,
   };
-  return { form, error: form.title ? undefined : ctx.t('admin.titleRequired') };
+  // Archiving it now makes the date irrelevant (it's cleared).
+  const error = !form.title ? 'admin.titleRequired' : (form.archived ? undefined : archive.error);
+  return { form, error: error && ctx.t(error) };
 }
 
 route('POST', '/admin/lists', (ctx) => {
@@ -1268,6 +1273,7 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
+startAutoArchive(); // before the first request: a list whose day passed while Giftly was off is closed
 server.listen({ port: config.port, host: config.host }, () => {
   writeFileAtomic(join(config.dataRoot, '.healthz-token'), `${DATA_TOKEN}\n`, 0o600);
   try { pruneReleases(config.dataRoot); } catch (err) { console.error('Removing old data releases failed:', err.message); }

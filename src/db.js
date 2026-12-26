@@ -77,6 +77,13 @@ export const LIST_VISIBLE = `((l.visibility = 'shared' OR l.owner_id = $uid)
 /** What guests see of the gifts others reserved: 0 nothing, 1 everything, 2 who (no link/price), 3 only that it's taken. */
 export const showTakenLevel = (v) => ([1, 2, 3].includes(Number(v)) ? Number(v) : 0);
 
+/** A list was archived: its reserved wishlist items leave their owners' active wishlists. */
+function markReceived(listId) {
+  db.prepare(`UPDATE wishlist_items SET status = 'received', removed_reason = 'received', removed_at = ?
+    WHERE status = 'active' AND id IN (SELECT wishlist_item_id FROM items
+      WHERE list_id = ? AND wishlist_item_id IS NOT NULL AND reserved_name IS NOT NULL)`).run(now(), listId);
+}
+
 export const lists = {
   /** Lists this admin can see, with counters. */
   all(uid) {
@@ -98,20 +105,21 @@ export const lists = {
   byToken(token) {
     return db.prepare('SELECT * FROM lists WHERE token = ?').get(token);
   },
-  create({ title, description, owner_id = null, visibility = 'shared', source_wishlist_id = null, auto_add_new = true, recipient_user_id = null, ask_buyer = false, show_taken = 0, allow_on_behalf = false }) {
+  create({ title, description, owner_id = null, visibility = 'shared', source_wishlist_id = null, auto_add_new = true, recipient_user_id = null, ask_buyer = false, show_taken = 0, allow_on_behalf = false, archive_on = null }) {
     const id = Number(db.prepare(
-      `INSERT INTO lists (title, description, token, owner_id, visibility, source_wishlist_id, auto_add_new, recipient_user_id, ask_buyer, show_taken, allow_on_behalf, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO lists (title, description, token, owner_id, visibility, source_wishlist_id, auto_add_new, recipient_user_id, ask_buyer, show_taken, allow_on_behalf, archive_on, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(title, description, newToken(), owner_id, visibility, source_wishlist_id, auto_add_new ? 1 : 0, recipient_user_id, ask_buyer ? 1 : 0,
-      showTakenLevel(show_taken), allow_on_behalf ? 1 : 0, now()).lastInsertRowid);
+      showTakenLevel(show_taken), allow_on_behalf ? 1 : 0, archive_on, now()).lastInsertRowid);
     if (source_wishlist_id) db.prepare('INSERT OR IGNORE INTO list_sources (list_id, wishlist_id) VALUES (?, ?)').run(id, source_wishlist_id);
     return id;
   },
   /**
    * Only the owner changes visibility; an ownerless (pre-3.0) list becomes yours if you make
-   * it private. Archiving marks its reserved wishlist items as received.
+   * it private. Archiving marks its reserved wishlist items as received and clears the date it
+   * would archive itself on (so reopening it later doesn't archive it again).
    */
-  update(id, { title, description, archived, visibility, auto_add_new, ask_buyer, show_taken, allow_on_behalf }, uid) {
+  update(id, { title, description, archived, visibility, auto_add_new, ask_buyer, show_taken, allow_on_behalf, archive_on }, uid) {
     tx(() => {
       const l = lists.get(id);
       let owner = l.owner_id;
@@ -122,14 +130,22 @@ export const lists = {
       }
       const flag = (v, current) => (v === undefined ? current : (v ? 1 : 0));
       db.prepare(`UPDATE lists SET title = ?, description = ?, archived = ?, visibility = ?, owner_id = ?, auto_add_new = ?, ask_buyer = ?,
-          show_taken = ?, allow_on_behalf = ? WHERE id = ?`)
+          show_taken = ?, allow_on_behalf = ?, archive_on = ? WHERE id = ?`)
         .run(title, description, archived ? 1 : 0, vis, owner, flag(auto_add_new, l.auto_add_new), flag(ask_buyer, l.ask_buyer),
-          show_taken === undefined ? l.show_taken : showTakenLevel(show_taken), flag(allow_on_behalf, l.allow_on_behalf), id);
-      if (archived && !l.archived) {
-        db.prepare(`UPDATE wishlist_items SET status = 'received', removed_reason = 'received', removed_at = ?
-          WHERE status = 'active' AND id IN (SELECT wishlist_item_id FROM items
-            WHERE list_id = ? AND wishlist_item_id IS NOT NULL AND reserved_name IS NOT NULL)`).run(now(), id);
+          show_taken === undefined ? l.show_taken : showTakenLevel(show_taken), flag(allow_on_behalf, l.allow_on_behalf),
+          archived ? null : (archive_on === undefined ? l.archive_on : archive_on), id);
+      if (archived && !l.archived) markReceived(id);
+    });
+  },
+  /** Archive the lists whose `archive_on` day is `on` or earlier. Returns how many. */
+  archiveDue(on) {
+    return tx(() => {
+      const due = db.prepare('SELECT id FROM lists WHERE archived = 0 AND archive_on <= ?').all(on);
+      for (const { id } of due) {
+        db.prepare('UPDATE lists SET archived = 1, archive_on = NULL WHERE id = ?').run(id);
+        markReceived(id);
       }
+      return due.length;
     });
   },
   /** New secret link: the old one stops working and everyone is logged out of this list. */

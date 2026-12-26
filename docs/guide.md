@@ -45,6 +45,7 @@ Every list has a **secret link** (`/l/<22 random characters>`). Anyone with the 
 
 - *Generate new link* (in the list's ⚙️ menu) replaces it. The old link stops working and everyone who joined is logged out.
 - **Archive** a list to close it without deleting anything.
+- **Archive automatically on** a date: set it when creating a list, or later in its ⚙️ menu → *Edit*. The link stops working at the start of that day (in `TZ`), just as if you had archived the list yourself. To keep it open on the day of the party, choose the day after. Archiving clears the date, so you can reopen the list whenever you want.
 
 ### Who buys the gift
 

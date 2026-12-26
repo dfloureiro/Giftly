@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { today } from './giving.js';
 
 // ---------- tiny escaping template engine ----------
 
@@ -31,6 +32,12 @@ export function fmtDate(ctx, ms) {
   return new Intl.DateTimeFormat(ctx.lang === 'en' ? 'en-GB' : 'pt-PT', {
     dateStyle: 'short', timeStyle: 'short', timeZone: config.timeZone,
   }).format(new Date(ms));
+}
+
+/** "25 Dec" / "25/12" for a YYYY-MM-DD date (no time-zone shifts). */
+export function fmtDay(ctx, date, { year = false } = {}) {
+  return new Intl.DateTimeFormat(ctx.lang === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }), timeZone: 'UTC' })
+    .format(new Date(`${date}T00:00:00Z`));
 }
 
 function hostOf(url) {
@@ -478,6 +485,15 @@ export function guestOptionFields(ctx, v = {}) {
   </fieldset>`;
 }
 
+/** The day a list archives itself (also on "Create a list from this wishlist"). Empty: never. */
+export function archiveOnField(ctx, v = {}) {
+  const tomorrow = new Date(Date.parse(`${today()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return h`<label>${ctx.t('admin.archiveOn')}
+      <input name="archive_on" type="date" min="${tomorrow}" value="${v.archive_on || ''}">
+      <span class="small muted">${ctx.t('admin.archiveOnHint')}</span>
+    </label>`;
+}
+
 function listFields(ctx, v, { withArchived = false, canSetVisibility = true } = {}) {
   return h`
     ${canSetVisibility ? h`<label>${ctx.t('give.visibility')}
@@ -494,6 +510,7 @@ function listFields(ctx, v, { withArchived = false, canSetVisibility = true } = 
     <label>${ctx.t('admin.description')}
       <textarea name="description" rows="2" maxlength="2000" placeholder="${ctx.t('admin.descriptionPlaceholder')}">${v.description || ''}</textarea>
     </label>
+    ${archiveOnField(ctx, v)}
     ${withArchived ? h`<label class="check"><input type="checkbox" name="archived" value="1"${v.archived ? raw(' checked') : ''}> ${ctx.t('admin.archived')}</label>` : ''}`;
 }
 
@@ -546,6 +563,7 @@ ${all.length ? h`
       ${l.visibility === 'private' ? h`<span class="badge private">🔒 ${ctx.t('give.private')}</span>` : ''}
       ${l.source_wishlist_id ? h`<span class="badge">🎀 ${ctx.t('wish.fromWishlistShort')}</span>` : ''}
       <span class="small muted">${l.item_count} ${ctx.t('admin.items').toLowerCase()} (${l.reserved_count} ${ctx.t('admin.reserved')}) · ${l.guest_count} ${ctx.t('admin.guests').toLowerCase()}</span>
+      ${l.archive_on ? h`<span class="small muted">🗓️ ${ctx.t('admin.archivesOn', { date: fmtDay(ctx, l.archive_on, { year: true }) })}</span>` : ''}
     </a>
   </li>`)}
 </ul>` : h`<p class="empty">${ctx.t('admin.noLists')}</p>`}
@@ -672,6 +690,7 @@ ${pageHead(ctx, h`${list.title} ${list.archived ? h`<span class="badge">${ctx.t(
   { post: `/admin/lists/${list.id}/delete`, label: ctx.t('admin.deleteList'), confirm: ctx.t('admin.deleteListConfirm'), danger: true },
 ])}
 ${list.source_wishlist_id ? h`<p class="small muted">🎀 ${ctx.t('wish.listFrom', { name: sourceOwner })}</p>` : ''}
+${list.archive_on ? h`<p><span class="small muted">🗓️ ${ctx.t('admin.archivesOn', { date: fmtDay(ctx, list.archive_on, { year: true }) })}</span></p>` : ''}
 <section class="share card">
   <p>${ctx.t('admin.shareHint')}</p>
   <div class="copy-row">
