@@ -81,7 +81,7 @@ Set these in `.env` (or with `-e` for plain Docker). All are optional.
 | `BASE_URL` | auto | Public address, e.g. `https://gifts.example.com`. Used in share, invite and new-password links and in notifications. **Set it** whenever Giftly is reachable from the internet. Without it, invite and new-password links can only be created on the machine running Giftly (`http://localhost`). |
 | `SITE_TITLE` | `Giftly` | Name shown on the home page and in the browser tab. |
 | `APP_LANG` | `pt` | Fallback language (`pt` or `en`) when the browser asks for neither. Also the language of notifications. |
-| `TZ` | `Europe/Lisbon` | Time zone for dates and reminders. |
+| `TZ` | `Europe/Lisbon` | Time zone for dates, reminders and lists that archive themselves. |
 | `CURRENCY` | `EUR` | Currency for prices typed by hand in *Gifts to give*. |
 | `REMINDER_HOUR` | `9` | Hour of the day (0–23, in `TZ`) when daily reminders are sent. |
 | `PORT` | `3000` | |

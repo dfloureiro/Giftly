@@ -1,5 +1,5 @@
 // Views for occasions, people and the gifts to give them (admin only).
-import { h, raw, layout, csrfField, postButton, adminHeader, uploadField, birthdayFields, pageHead, formPage } from './views.js';
+import { h, raw, layout, csrfField, postButton, adminHeader, uploadField, birthdayFields, pageHead, formPage, fmtDay } from './views.js';
 
 /** Back to the Occasions view a page was opened from ("Upcoming" unless it says "all"). */
 const occasionsBack = (ctx) => (ctx.url.searchParams.get('from') === 'all' ? '/admin/occasions?view=all' : '/admin/occasions');
@@ -9,12 +9,6 @@ import { STATUSES, VISIBILITIES, daysBetween, today } from './giving.js';
 import { wishSection } from './wishlistViews.js';
 
 const locale = (ctx) => (ctx.lang === 'en' ? 'en-GB' : 'pt-PT');
-
-/** "25 Dec" / "25/12" for a YYYY-MM-DD date (no time-zone shifts). */
-export function fmtDay(ctx, date, { year = false } = {}) {
-  return new Intl.DateTimeFormat(locale(ctx), { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }), timeZone: 'UTC' })
-    .format(new Date(`${date}T00:00:00Z`));
-}
 
 function inDays(ctx, n) {
   if (n === 0) return ctx.t('give.today');

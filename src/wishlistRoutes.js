@@ -6,6 +6,7 @@ import {
   siblingWishlists, listIdsFrom,
 } from './wishlist.js';
 import { people, occasions, gifts, occasionOptions } from './giving.js';
+import { archiveDate } from './autoArchive.js';
 import { saveImageBuffer } from './preview.js';
 import { enqueuePreview, clearPreview, releaseImage } from './previewQueue.js';
 import { notifyUser } from './notify.js';
@@ -222,8 +223,10 @@ export function registerWishlistRoutes({ route, html, redirect, notFound, clean,
     const w = loadOthers(ctx);
     if (!w) return;
     const title = clean(ctx.body.title, 120);
-    if (!title) {
-      return html(ctx.res, wv.newListPage(ctx, { wishlist: w, groups: groupsFor(ctx.user.id, w), back: backTo(ctx.user.id, w), error: ctx.t('admin.titleRequired') }), 400);
+    const archive = archiveDate(ctx.body.archive_on);
+    const error = title ? archive.error : 'admin.titleRequired';
+    if (error) {
+      return html(ctx.res, wv.newListPage(ctx, { wishlist: w, groups: groupsFor(ctx.user.id, w), back: backTo(ctx.user.id, w), error: ctx.t(error) }), 400);
     }
     const id = createListFromWishlist(ctx.user.id, w.id, {
       title,
@@ -233,6 +236,7 @@ export function registerWishlistRoutes({ route, html, redirect, notFound, clean,
       ask_buyer: [].concat(ctx.body.ask_buyer).includes('1'),
       allow_on_behalf: [].concat(ctx.body.allow_on_behalf).includes('1'),
       show_taken: showTakenLevel(ctx.body.show_taken),
+      archive_on: archive.date ?? null,
       itemIds: [].concat(ctx.body.items ?? []).map(Number),
     });
     if (!id) return notFound(ctx);

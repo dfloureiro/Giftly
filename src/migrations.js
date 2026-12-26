@@ -308,6 +308,10 @@ export const migrations = [
   ALTER TABLE lists ADD COLUMN allow_on_behalf INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE items ADD COLUMN reserved_by_guest_id INTEGER REFERENCES guests(id) ON DELETE SET NULL;
   `,
+  // v21: a list can archive itself on a date (YYYY-MM-DD, in TZ). NULL: only by hand.
+  `
+  ALTER TABLE lists ADD COLUMN archive_on TEXT;
+  `,
 ];
 
 /** Shop-style price text for an idea that had a price (as 3.2 did). */
